@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { getDb } from "../db/database.js";
 import { verifyPKCE } from "./pkce.js";
 import { hashToken, newToken } from "./tokenHash.js";
+import { getGrantedAccounts, parseAccountGrant } from "../imap/accounts.js";
 import type { OAuthCode, OAuthToken } from "../types.js";
 
 const router = Router();
@@ -21,14 +22,14 @@ router.post("/oauth/token", (req, res) => {
   res.status(400).json({ error: "unsupported_grant_type" });
 });
 
-function issueTokens(t: { client_id: string; user_id: string; account_id: string; scopes: string }) {
+function issueTokens(t: { client_id: string; user_id: string; account_id: string; account_ids: string | null; scopes: string }) {
   const accessToken = newToken();
   const refreshToken = newToken();
   getDb().prepare(`
-    INSERT INTO oauth_tokens (id, access_token, refresh_token, client_id, user_id, account_id, scopes, access_token_expires_at, refresh_token_expires_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO oauth_tokens (id, access_token, refresh_token, client_id, user_id, account_id, account_ids, scopes, access_token_expires_at, refresh_token_expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
-    randomUUID(), hashToken(accessToken), hashToken(refreshToken), t.client_id, t.user_id, t.account_id, t.scopes,
+    randomUUID(), hashToken(accessToken), hashToken(refreshToken), t.client_id, t.user_id, t.account_id, t.account_ids, t.scopes,
     new Date(Date.now() + ACCESS_TTL_S * 1000).toISOString(),
     new Date(Date.now() + REFRESH_TTL_MS).toISOString(),
   );
@@ -97,8 +98,8 @@ function handleRefreshToken(req: any, res: any) {
   if (client_id && token.client_id !== client_id) {
     return res.status(400).json({ error: "invalid_grant", error_description: "Client mismatch" });
   }
-  // The account may have been deleted in the meantime
-  if (!db.prepare("SELECT 1 FROM imap_accounts WHERE id = ? AND user_id = ?").get(token.account_id, token.user_id)) {
+  // The granted accounts may have been deleted in the meantime
+  if (getGrantedAccounts(token.user_id, parseAccountGrant(token.account_ids, token.account_id)).length === 0) {
     db.prepare("UPDATE oauth_tokens SET revoked = 1 WHERE id = ?").run(token.id);
     return res.status(400).json({ error: "invalid_grant", error_description: "Account no longer exists" });
   }

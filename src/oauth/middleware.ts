@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from "express";
 import { getDb } from "../db/database.js";
 import { config } from "../config.js";
 import { hashToken } from "./tokenHash.js";
+import { parseAccountGrant } from "../imap/accounts.js";
 import type { OAuthToken } from "../types.js";
 
 function challenge(error?: string, description?: string): string {
@@ -35,7 +36,7 @@ export function bearerAuth(req: Request, res: Response, next: NextFunction) {
 
   req.tokenContext = {
     userId: token.user_id,
-    accountId: token.account_id,
+    accounts: parseAccountGrant(token.account_ids, token.account_id),
     scopes: token.scopes.split(" "),
     clientId: token.client_id,
   };

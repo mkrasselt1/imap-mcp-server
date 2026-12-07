@@ -1,6 +1,6 @@
 import { escapeHtml } from "./escapeHtml.js";
 
-export function layout(title: string, body: string, username?: string, csrfField = ""): string {
+export function layout(title: string, body: string, username?: string, csrfField = "", isAdmin = false): string {
   return `<!DOCTYPE html>
 <html><head>
 <meta charset="utf-8">
@@ -38,7 +38,7 @@ export function layout(title: string, body: string, username?: string, csrfField
   <strong>IMAP Bridge</strong>
   <div>
     ${username
-      ? `<span>${escapeHtml(username)}</span><a href="/dashboard">Dashboard</a>${csrfField ? `<form method="POST" action="/logout" style="display:inline;margin:0">${csrfField}<button type="submit" class="navlink">Logout</button></form>` : `<a href="/logout">Logout</a>`}`
+      ? `<span>${escapeHtml(username)}</span><a href="/dashboard">Dashboard</a>${isAdmin ? `<a href="/admin/users">Users</a>` : ""}${csrfField ? `<form method="POST" action="/logout" style="display:inline;margin:0">${csrfField}<button type="submit" class="navlink">Logout</button></form>` : `<a href="/logout">Logout</a>`}`
       : `<a href="/login">Login</a>`
     }
   </div>

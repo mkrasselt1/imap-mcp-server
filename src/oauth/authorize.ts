@@ -1,7 +1,7 @@
 import { Router } from "express";
 import type { Response } from "express";
 import { getDb } from "../db/database.js";
-import { getAccountsByUser } from "../imap/accounts.js";
+import { getAccountsByUser, grantFromForm, serializeAccountGrant } from "../imap/accounts.js";
 import { SCOPES } from "../types.js";
 import type { OAuthClient } from "../types.js";
 import { escapeHtml } from "../web/views/escapeHtml.js";
@@ -83,7 +83,7 @@ router.post("/oauth/authorize", verifyCsrf, (req, res) => {
     return res.status(401).send("Not authenticated");
   }
 
-  const p = req.body as Params & { account_id?: string; action?: string };
+  const p = req.body as Params & { action?: string };
   const v = validate(p);
   if ("error" in v) return res.status(400).send(escapeHtml(v.error));
 
@@ -99,27 +99,35 @@ router.post("/oauth/authorize", verifyCsrf, (req, res) => {
   if (grantedScopes.length === 0) {
     return res.status(400).send("At least one permission must be granted");
   }
-  if (!p.account_id) {
-    return res.status(400).send("An email account must be selected");
-  }
-
-  // Verify the account belongs to the authenticated user
-  const accounts = getAccountsByUser(req.session.userId);
-  if (!accounts.some((a) => a.id === p.account_id)) {
-    return res.status(403).send("Account does not belong to you");
-  }
+  // Which accounts may this agent use: a selection, or all (incl. accounts added later).
+  // grantFromForm verifies every selected account belongs to the authenticated user.
+  const g = grantFromForm(req.body, req.session.userId);
+  if ("error" in g) return res.status(400).send(escapeHtml(g.error));
 
   const code = newToken();
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 
   getDb().prepare(`
-    INSERT INTO oauth_codes (code, client_id, user_id, account_id, redirect_uri, scopes, code_challenge, expires_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(hashToken(code), p.client_id, req.session.userId, p.account_id, p.redirect_uri, grantedScopes.join(" "), p.code_challenge, expiresAt);
+    INSERT INTO oauth_codes (code, client_id, user_id, account_id, account_ids, redirect_uri, scopes, code_challenge, expires_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(hashToken(code), p.client_id, req.session.userId, g.primary, serializeAccountGrant(g.grant), p.redirect_uri, grantedScopes.join(" "), p.code_challenge, expiresAt);
 
   redirectUrl.searchParams.set("code", code);
   res.redirect(redirectUrl.toString());
 });
+
+/** Shared by the consent page and the "edit agent permissions" page. */
+export function accountCheckboxes(
+  accounts: { id: string; label: string; username: string }[],
+  selected: { mode: "all" } | { mode: "list"; ids: string[] },
+): string {
+  const all = selected.mode === "all";
+  return `<label style="display:block;margin:6px 0 12px;"><input type="checkbox" name="all_accounts" value="1"${all ? " checked" : ""}> <strong>All accounts</strong> <span style="color:#6b7280">(including accounts added later)</span></label>` +
+    accounts.map((a) => {
+      const on = !all && selected.ids.includes(a.id);
+      return `<label style="display:block;margin:6px 0;"><input type="checkbox" name="account_ids" value="${escapeHtml(a.id)}"${on ? " checked" : ""}> <strong>${escapeHtml(a.label)}</strong> <span style="color:#6b7280">(${escapeHtml(a.username)})</span></label>`;
+    }).join("\n");
+}
 
 function renderConsentPage(opts: {
   clientName: string;
@@ -137,9 +145,7 @@ function renderConsentPage(opts: {
     )
     .join("\n");
 
-  const accountOptions = opts.accounts
-    .map((a) => `<option value="${escapeHtml(a.id)}">${escapeHtml(a.label)} (${escapeHtml(a.username)})</option>`)
-    .join("\n");
+  const accountChoices = accountCheckboxes(opts.accounts, { mode: "list", ids: opts.accounts.slice(0, 1).map((a) => a.id) });
 
   const hiddenFields = Object.entries(opts.query)
     .map(([k, v]) => `<input type="hidden" name="${escapeHtml(k)}" value="${escapeHtml(v)}">`)
@@ -170,9 +176,9 @@ function renderConsentPage(opts: {
     ${opts.csrf}
     ${hiddenFields}
 
-    <h3>Select Email Account</h3>
+    <h3>Email Accounts</h3>
     ${opts.accounts.length > 0
-      ? `<select name="account_id">${accountOptions}</select>`
+      ? accountChoices
       : `<p style="color:red;">No email accounts configured. <a href="/accounts/add">Add one first</a>.</p>`
     }
 

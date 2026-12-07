@@ -1,5 +1,6 @@
 import { getImapClient } from "../../imap/client.js";
 import { checkPermission } from "../permissions.js";
+import { resolveAccount } from "../accounts.js";
 import type { TokenContext } from "../../types.js";
 
 export const moveMessageDef = {
@@ -16,9 +17,9 @@ export const moveMessageDef = {
   },
 };
 
-export async function moveMessage(ctx: TokenContext, args: { folder: string; uid: number; destination: string }) {
+export async function moveMessage(ctx: TokenContext, args: { account?: string; folder: string; uid: number; destination: string }) {
   checkPermission(ctx.scopes, "mail:modify");
-  const client = await getImapClient(ctx.accountId);
+  const client = await getImapClient(resolveAccount(ctx, args.account).id);
 
   const lock = await client.getMailboxLock(args.folder);
   try {

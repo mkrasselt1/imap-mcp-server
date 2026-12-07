@@ -1,6 +1,7 @@
 import { getImapClient } from "../../imap/client.js";
 import { mapAddresses, parseMessage, PREVIEW_FETCH_BYTES } from "../../imap/parse.js";
 import { checkPermission } from "../permissions.js";
+import { resolveAccount } from "../accounts.js";
 import type { TokenContext } from "../../types.js";
 
 export const PREVIEW_CHARS = 2000;
@@ -38,11 +39,11 @@ export function fetchQuery(includeBody: boolean) {
   return q;
 }
 
-export async function listMessages(ctx: TokenContext, args: {
+export async function listMessages(ctx: TokenContext, args: { account?: string;
   folder?: string; page?: number; pageSize?: number; includeBody?: boolean;
 }) {
   checkPermission(ctx.scopes, "mail:read");
-  const client = await getImapClient(ctx.accountId);
+  const client = await getImapClient(resolveAccount(ctx, args.account).id);
   const folder = args.folder || "INBOX";
   const page = Math.max(1, Math.floor(args.page || 1));
   const pageSize = Math.min(Math.max(1, Math.floor(args.pageSize || 20)), 50);

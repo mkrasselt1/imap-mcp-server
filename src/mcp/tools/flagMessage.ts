@@ -1,5 +1,6 @@
 import { getImapClient } from "../../imap/client.js";
 import { checkPermission } from "../permissions.js";
+import { resolveAccount } from "../accounts.js";
 import type { TokenContext } from "../../types.js";
 
 export const flagMessageDef = {
@@ -18,11 +19,11 @@ export const flagMessageDef = {
   },
 };
 
-export async function flagMessage(ctx: TokenContext, args: {
+export async function flagMessage(ctx: TokenContext, args: { account?: string;
   folder?: string; uid: number; seen?: boolean; flagged?: boolean; deleted?: boolean;
 }) {
   checkPermission(ctx.scopes, "mail:modify");
-  const client = await getImapClient(ctx.accountId);
+  const client = await getImapClient(resolveAccount(ctx, args.account).id);
   const folder = args.folder || "INBOX";
 
   const lock = await client.getMailboxLock(folder);

@@ -1,14 +1,15 @@
 import { getImapClient } from "../../imap/client.js";
 import { checkPermission } from "../permissions.js";
+import { resolveAccount } from "../accounts.js";
 import { fetchQuery, summarize } from "./listMessages.js";
 import type { TokenContext } from "../../types.js";
 
-export async function searchMessages(ctx: TokenContext, args: {
+export async function searchMessages(ctx: TokenContext, args: { account?: string;
   folder?: string; query?: string; from?: string; to?: string;
   since?: string; before?: string; unseen?: boolean; limit?: number; includeBody?: boolean;
 }) {
   checkPermission(ctx.scopes, "mail:search");
-  const client = await getImapClient(ctx.accountId);
+  const client = await getImapClient(resolveAccount(ctx, args.account).id);
   const folder = args.folder || "INBOX";
   const includeBody = args.includeBody || false;
   const limit = Math.min(Math.max(1, Math.floor(args.limit || 20)), 50);

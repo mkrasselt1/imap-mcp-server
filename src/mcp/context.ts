@@ -10,9 +10,12 @@ export interface McpSession {
   lastSeen: number;
 }
 
-/** A session may only be used by the same user, for the same mail account, from the same client. */
+/**
+ * A session may only be used by the same user from the same client.
+ * Which mail accounts it may touch comes from the token on every request (ctx is refreshed).
+ */
 export function sameOwner(a: TokenContext, b: TokenContext): boolean {
-  return a.userId === b.userId && a.accountId === b.accountId && a.clientId === b.clientId;
+  return a.userId === b.userId && a.clientId === b.clientId;
 }
 
 export const MAX_SESSIONS = 500;

@@ -3,6 +3,7 @@ import type { Attachment } from "mailparser";
 import { getImapClient } from "../../imap/client.js";
 import { ATTACHMENT_FETCH_BYTES, MAX_BODY_CHARS, htmlToText, parseMessage } from "../../imap/parse.js";
 import { checkPermission } from "../permissions.js";
+import { resolveAccount } from "../accounts.js";
 import type { TokenContext } from "../../types.js";
 
 /** Max. size of binary content (images, other files) returned as base64. */
@@ -25,6 +26,7 @@ type Content =
   | { type: "resource"; resource: { uri: string; mimeType: string; blob: string } };
 
 export interface ReadAttachmentArgs {
+  account?: string;
   folder?: string;
   uid: number;
   index?: number;
@@ -157,7 +159,7 @@ export async function renderAttachment(att: Attachment, maxChars: number): Promi
  */
 export async function readAttachment(ctx: TokenContext, args: ReadAttachmentArgs): Promise<{ content: Content[] }> {
   checkPermission(ctx.scopes, "mail:read");
-  const client = await getImapClient(ctx.accountId);
+  const client = await getImapClient(resolveAccount(ctx, args.account).id);
   const folder = args.folder || "INBOX";
   const maxChars = Math.min(args.maxChars ?? MAX_BODY_CHARS, MAX_BODY_CHARS);
 

@@ -93,6 +93,17 @@ const MIGRATIONS: ((db: Database.Database) => void)[] = [
       CREATE INDEX IF NOT EXISTS idx_imap_accounts_user ON imap_accounts(user_id);
     `);
   },
+  // 2: admin role; OAuth grants covering several (or all) IMAP accounts
+  (db) => {
+    db.exec("ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0");
+    // Promote 'admin' (created by ensureDefaultUser), else the oldest user
+    const admin = (db.prepare("SELECT id FROM users WHERE username = 'admin'").get()
+      ?? db.prepare("SELECT id FROM users ORDER BY created_at ASC LIMIT 1").get()) as { id: string } | undefined;
+    if (admin) db.prepare("UPDATE users SET is_admin = 1 WHERE id = ?").run(admin.id);
+    // NULL = legacy single-account grant (account_id); "*" = all accounts; else JSON array of ids
+    db.exec("ALTER TABLE oauth_codes ADD COLUMN account_ids TEXT");
+    db.exec("ALTER TABLE oauth_tokens ADD COLUMN account_ids TEXT");
+  },
 ];
 
 export function getDb(): Database.Database {

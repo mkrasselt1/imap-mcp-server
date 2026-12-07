@@ -20,6 +20,7 @@ export interface User {
   id: string;
   username: string;
   password_hash: string;
+  is_admin: number;
   created_at: string;
 }
 
@@ -37,6 +38,7 @@ export interface OAuthCode {
   client_id: string;
   user_id: string;
   account_id: string;
+  account_ids: string | null;
   redirect_uri: string;
   scopes: string;
   code_challenge: string;
@@ -51,6 +53,7 @@ export interface OAuthToken {
   client_id: string;
   user_id: string;
   account_id: string;
+  account_ids: string | null;
   scopes: string;
   access_token_expires_at: string;
   refresh_token_expires_at: string | null;
@@ -67,9 +70,13 @@ export const SCOPES = {
 
 export type Scope = keyof typeof SCOPES;
 
+/** "*" = all accounts of the user (including ones added later) */
+export type AccountGrant = string[] | "*";
+
 export interface TokenContext {
   userId: string;
-  accountId: string;
+  /** IMAP accounts this token may use */
+  accounts: AccountGrant;
   scopes: string[];
   clientId: string;
 }
@@ -79,6 +86,7 @@ declare module "express-session" {
     userId?: string;
     returnTo?: string;
     csrfToken?: string;
+    flash?: string;
   }
 }
 

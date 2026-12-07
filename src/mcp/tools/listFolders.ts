@@ -1,5 +1,6 @@
 import { getImapClient } from "../../imap/client.js";
 import { checkPermission } from "../permissions.js";
+import { resolveAccount } from "../accounts.js";
 import type { TokenContext } from "../../types.js";
 
 export const listFoldersDef = {
@@ -11,9 +12,9 @@ export const listFoldersDef = {
   },
 };
 
-export async function listFolders(ctx: TokenContext) {
+export async function listFolders(ctx: TokenContext, args: { account?: string } = {}) {
   checkPermission(ctx.scopes, "mail:folders");
-  const client = await getImapClient(ctx.accountId);
+  const client = await getImapClient(resolveAccount(ctx, args.account).id);
   const folders = await client.list();
   return folders.map((f) => ({
     name: f.name,

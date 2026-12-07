@@ -19,7 +19,7 @@ A multi-agent, multi-user HTTP IMAP bridge that acts as a remote [MCP](https://m
   | `mail:send` | Send emails via SMTP |
 - **Encrypted credential storage** — IMAP/SMTP passwords encrypted with AES-256-GCM at rest
 - **Connection pooling** — IMAP connections are reused across tool calls with auto-disconnect on idle
-- **Web dashboard** — manage email accounts and revoke agent tokens
+- **Web dashboard** — manage email accounts (with connection test), edit or revoke agent permissions, manage users (admins)
 
 ## Quick Start with Docker
 
@@ -56,7 +56,7 @@ docker compose up -d
 | `PORT` | No | Listen port (default: `3000`) |
 | `ENCRYPTION_KEY` | Yes | 64-char hex string for AES-256-GCM encryption. Generate with `openssl rand -hex 32` |
 | `SESSION_SECRET` | Yes | Random string for session cookies. Generate with `openssl rand -hex 32` |
-| `ALLOW_SIGNUP` | No | `true` lets anyone who can reach the server create an account. Default: off |
+| `ALLOW_SIGNUP` | No | `true` lets anyone who can reach the server create an account. Default: off — admins can always create users under **Manage Users** |
 | `TRUST_PROXY` | No | Number of reverse proxies in front (default: `1` if `BASE_URL` is https, else `0`) |
 | `CORS_ORIGIN` | No | Comma-separated allowed origins for the API endpoints (default: any origin, never with cookies) |
 
@@ -76,6 +76,15 @@ Deploy behind a reverse proxy (nginx, Caddy, Traefik) with TLS. Claude.ai requir
 2. Go to the Dashboard and click **Add Email Account**
 3. Enter your IMAP server details and credentials (use an App Password for Gmail/Outlook)
 4. Optionally add SMTP settings for sending
+5. Click **Test Connection** to check the IMAP (and SMTP) login before saving. Saved accounts can be
+   re-checked any time with **Test** on the dashboard.
+6. Repeat for further mailboxes — a login can hold several email accounts
+
+### User management
+
+The initial `admin` user is an administrator. Admins see **Manage Users** on the dashboard: create and delete
+users, reset passwords (logs the user out everywhere), grant or revoke admin rights. Users created via
+`/signup` are regular users. On upgrade, the existing `admin` user (or else the oldest user) becomes admin.
 
 ### 3. Connect from Claude.ai
 
@@ -86,7 +95,8 @@ Deploy behind a reverse proxy (nginx, Caddy, Traefik) with TLS. Claude.ai requir
    - Discover OAuth endpoints via `/.well-known/oauth-authorization-server`
    - Register itself as an OAuth client (Dynamic Client Registration)
    - Redirect you to the consent screen
-5. On the consent screen, select which email account and permissions to grant
+5. On the consent screen, select which email accounts (one, several, or **All accounts** — including ones added later)
+   and which permissions to grant. Both can be changed later on the dashboard via **Edit** next to the agent.
 6. After authorizing, Claude.ai can use the email tools
 
 ## OAuth 2.1 Flow
@@ -137,6 +147,7 @@ Claude.ai                          IMAP Bridge                    User
 
 | Tool | Scope Required | Description |
 |------|---------------|-------------|
+| `list_accounts` | — | List the email accounts this connection may use |
 | `list_folders` | `mail:folders` | List all mailbox folders |
 | `list_messages` | `mail:read` | List messages with pagination. Supports `includeBody` to fetch message content inline. |
 | `read_message` | `mail:read` | Read full message by UID: decoded text body (HTML-only mails converted to text), attachment list, reply-to/references. Supports `uids` to batch-read up to 10 messages. Does not mark messages as read. |
@@ -145,6 +156,9 @@ Claude.ai                          IMAP Bridge                    User
 | `move_message` | `mail:modify` | Move message between folders |
 | `flag_message` | `mail:modify` | Set read/unread, star, delete flags |
 | `send_mail` | `mail:send` | Send email via SMTP (CC/BCC, threading via `inReplyTo`); a copy is stored in the Sent folder |
+
+All mail tools take an optional `account` parameter (label, email address or id). It is only required when the
+connection has access to more than one account.
 
 ## Development
 
@@ -173,6 +187,14 @@ npm start       # run compiled output
 - **SMTP** — with TLS enabled, STARTTLS is required (no silent downgrade to plain text)
 
 ## Changelog
+
+### 1.4.0
+- Agents can be granted several email accounts or **all** accounts (incl. ones added later). New tool `list_accounts`;
+  all mail tools take an optional `account` parameter. Existing connections keep their single account.
+- Edit an agent's permissions and accounts after connecting (dashboard → **Edit**); changes apply immediately.
+- **Test Connection** for IMAP/SMTP credentials, before saving and for saved accounts.
+- Admin role and user management (create/delete users, reset passwords, admin rights) — useful with `ALLOW_SIGNUP` off.
+- Deleting an email account now only removes it from multi-account agents instead of revoking them.
 
 ### 1.3.0
 - New tool `read_attachment`: reads attachment content (PDF text extraction via `unpdf`, decoded text files,

@@ -1,17 +1,17 @@
 import nodemailer from "nodemailer";
 import MailComposer from "nodemailer/lib/mail-composer/index.js";
-import { getAccount, getAccountPassword } from "../../imap/accounts.js";
+import { getAccountPassword } from "../../imap/accounts.js";
 import { getImapClient } from "../../imap/client.js";
 import { checkPermission } from "../permissions.js";
+import { resolveAccount } from "../accounts.js";
 import type { TokenContext } from "../../types.js";
 
-export async function sendMail(ctx: TokenContext, args: {
+export async function sendMail(ctx: TokenContext, args: { account?: string;
   to: string; subject: string; body: string; cc?: string; bcc?: string; inReplyTo?: string; references?: string; html?: string; saveToSent?: boolean;
 }) {
   checkPermission(ctx.scopes, "mail:send");
 
-  const account = getAccount(ctx.accountId);
-  if (!account) throw new Error("Account not found");
+  const account = resolveAccount(ctx, args.account);
   if (!account.smtp_host) throw new Error("SMTP not configured for this account");
 
   const implicitTls = account.smtp_port === 465;
@@ -48,7 +48,7 @@ export async function sendMail(ctx: TokenContext, args: {
   if (args.saveToSent !== false) {
     try {
       const raw = await new MailComposer({ ...mail, bcc: undefined, messageId: info.messageId, date: new Date() }).compile().build();
-      const client = await getImapClient(ctx.accountId);
+      const client = await getImapClient(account.id);
       const folders = await client.list();
       const sent = folders.find((f) => f.specialUse === "\\Sent")
         ?? folders.find((f) => /^(sent|sent items|sent messages|gesendet|gesendete (objekte|elemente))$/i.test(f.name));

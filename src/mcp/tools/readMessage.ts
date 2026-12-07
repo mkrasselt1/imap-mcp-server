@@ -2,6 +2,7 @@ import type { ImapFlow } from "imapflow";
 import { getImapClient } from "../../imap/client.js";
 import { mapAddresses, parseMessage, MAX_BODY_CHARS, READ_FETCH_BYTES } from "../../imap/parse.js";
 import { checkPermission } from "../permissions.js";
+import { resolveAccount } from "../accounts.js";
 import type { TokenContext } from "../../types.js";
 
 async function readSingleMessage(client: ImapFlow, uid: number) {
@@ -37,14 +38,14 @@ async function readSingleMessage(client: ImapFlow, uid: number) {
   };
 }
 
-export async function readMessage(ctx: TokenContext, args: { folder?: string; uid?: number; uids?: number[] }) {
+export async function readMessage(ctx: TokenContext, args: { account?: string; folder?: string; uid?: number; uids?: number[] }) {
   checkPermission(ctx.scopes, "mail:read");
   const uidList = args.uids && args.uids.length > 0
     ? [...new Set(args.uids)].slice(0, 10)
     : (args.uid !== undefined ? [args.uid] : []);
   if (uidList.length === 0) throw new Error("Provide 'uid' or 'uids'");
 
-  const client = await getImapClient(ctx.accountId);
+  const client = await getImapClient(resolveAccount(ctx, args.account).id);
   const folder = args.folder || "INBOX";
 
   // readOnly: reading via MCP must not silently mark messages as \Seen
