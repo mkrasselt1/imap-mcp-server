@@ -17,7 +17,9 @@ export function resolveAccount(ctx: TokenContext, selector?: string): ImapAccoun
     if (accounts.length === 1) return accounts[0];
     throw new Error(
       `This connection has access to ${accounts.length} email accounts — pass 'account' to choose one: ` +
-      accounts.map((a) => `"${a.label}" (${a.username})`).join(", ")
+      accounts.map((a) => `"${a.label}" (${a.username})`).join(", ") +
+      ". If this tool offers no 'account' parameter, your client is using an outdated tool list — " +
+      "disconnect and reconnect the connector (or start a new chat) to load the current tools."
     );
   }
 

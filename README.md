@@ -160,6 +160,9 @@ Claude.ai                          IMAP Bridge                    User
 All mail tools take an optional `account` parameter (label, email address or id). It is only required when the
 connection has access to more than one account.
 
+> **After updating the server:** MCP clients (e.g. Claude.ai) cache the tool list of a connector. If the tools don't
+> show the `account` parameter or `list_accounts`, disconnect and reconnect the connector to reload them.
+
 ## Development
 
 ```bash
@@ -187,6 +190,10 @@ npm start       # run compiled output
 - **SMTP** — with TLS enabled, STARTTLS is required (no silent downgrade to plain text)
 
 ## Changelog
+
+### 1.4.1
+- Clearer error when a multi-account connection calls a tool without `account`: points out that the client may be
+  using a cached tool list from before 1.4.0 (reconnect the connector to refresh it).
 
 ### 1.4.0
 - Agents can be granted several email accounts or **all** accounts (incl. ones added later). New tool `list_accounts`;
