@@ -39,7 +39,10 @@ This skill provides full email management capabilities via the IMAP Bridge:
 - `uid` (required): Message UID
 - `seen` (optional): true=read, false=unread
 - `flagged` (optional): true=star, false=unstar
-- `deleted` (optional): Mark as deleted
+- `deleted` (optional): true=mark deleted, false=undelete
+- `answered` (optional): true=answered, false=not answered
+- `addFlags` (optional): custom flags/keywords to add (e.g. "$Label1")
+- `removeFlags` (optional): custom flags/keywords to remove
 
 ### send_mail
 - `to` (required): Recipient email(s)

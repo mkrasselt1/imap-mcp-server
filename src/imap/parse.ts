@@ -26,7 +26,11 @@ function flattenAddressObject(a: AddressObject | AddressObject[] | undefined): {
  */
 export async function parseMessage(source: Buffer | undefined, maxChars: number) {
   if (!source || source.length === 0) {
-    return { body: "", truncated: false, attachments: [] as any[], replyTo: [], references: undefined as string[] | undefined };
+    return {
+      body: "", truncated: false, attachments: [] as any[], replyTo: [],
+      references: undefined as string[] | undefined,
+      html: null as string | null, htmlTruncated: false, headers: [] as string[],
+    };
   }
   const parsed = await simpleParser(source, { skipImageLinks: true, skipTextToHtml: true });
   let body = (parsed.text || "").trim();
@@ -36,10 +40,21 @@ export async function parseMessage(source: Buffer | undefined, maxChars: number)
   const truncated = body.length > maxChars;
   if (truncated) body = body.slice(0, maxChars);
 
+  // Raw HTML part (if any), truncated to the same budget so large mails stay bounded.
+  let html = typeof parsed.html === "string" ? parsed.html : null;
+  const htmlTruncated = html !== null && html.length > maxChars;
+  if (html !== null && htmlTruncated) html = html.slice(0, maxChars);
+
+  // Full raw header lines ("Key: value"), as received, for header inspection.
+  const headers = (parsed.headerLines || []).map((h) => h.line);
+
   const refs = parsed.references;
   return {
     body,
     truncated,
+    html,
+    htmlTruncated,
+    headers,
     replyTo: flattenAddressObject(parsed.replyTo),
     references: refs ? (Array.isArray(refs) ? refs : [refs]) : undefined,
     attachments: (parsed.attachments || []).map((att, index) => ({

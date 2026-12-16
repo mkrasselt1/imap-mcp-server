@@ -5,7 +5,12 @@ import { checkPermission } from "../permissions.js";
 import { resolveAccount } from "../accounts.js";
 import type { TokenContext } from "../../types.js";
 
-async function readSingleMessage(client: ImapFlow, uid: number) {
+interface ReadOptions {
+  includeHtml?: boolean;
+  includeHeaders?: boolean;
+}
+
+async function readSingleMessage(client: ImapFlow, uid: number, opts: ReadOptions) {
   const msg: any = await client.fetchOne(String(uid), {
     envelope: true,
     flags: true,
@@ -19,7 +24,7 @@ async function readSingleMessage(client: ImapFlow, uid: number) {
   const parsed = await parseMessage(msg.source, MAX_BODY_CHARS);
   const envelope = msg.envelope;
 
-  return {
+  const out: Record<string, unknown> = {
     uid: msg.uid,
     subject: envelope?.subject || "(no subject)",
     from: mapAddresses(envelope?.from),
@@ -36,15 +41,29 @@ async function readSingleMessage(client: ImapFlow, uid: number) {
     references: parsed.references || null,
     messageId: envelope?.messageId || null,
   };
+
+  if (opts.includeHtml) {
+    out.html = parsed.html;
+    out.htmlTruncated = parsed.htmlTruncated;
+  }
+  if (opts.includeHeaders) {
+    out.headers = parsed.headers;
+  }
+
+  return out;
 }
 
-export async function readMessage(ctx: TokenContext, args: { account?: string; folder?: string; uid?: number; uids?: number[] }) {
+export async function readMessage(ctx: TokenContext, args: {
+  account?: string; folder?: string; uid?: number; uids?: number[];
+  includeHtml?: boolean; includeHeaders?: boolean;
+}) {
   checkPermission(ctx.scopes, "mail:read");
   const uidList = args.uids && args.uids.length > 0
     ? [...new Set(args.uids)].slice(0, 10)
     : (args.uid !== undefined ? [args.uid] : []);
   if (uidList.length === 0) throw new Error("Provide 'uid' or 'uids'");
 
+  const opts: ReadOptions = { includeHtml: args.includeHtml, includeHeaders: args.includeHeaders };
   const client = await getImapClient(resolveAccount(ctx, args.account).id);
   const folder = args.folder || "INBOX";
 
@@ -52,12 +71,12 @@ export async function readMessage(ctx: TokenContext, args: { account?: string; f
   const lock = await client.getMailboxLock(folder, { readOnly: true });
   try {
     if (uidList.length === 1) {
-      return await readSingleMessage(client, uidList[0]);
+      return await readSingleMessage(client, uidList[0], opts);
     }
     const messages = [];
     for (const uid of uidList) {
       try {
-        messages.push(await readSingleMessage(client, uid));
+        messages.push(await readSingleMessage(client, uid, opts));
       } catch (e: any) {
         messages.push({ uid, error: e.message });
       }

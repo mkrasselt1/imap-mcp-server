@@ -150,11 +150,11 @@ Claude.ai                          IMAP Bridge                    User
 | `list_accounts` | — | List the email accounts this connection may use |
 | `list_folders` | `mail:folders` | List all mailbox folders |
 | `list_messages` | `mail:read` | List messages with pagination. Supports `includeBody` to fetch message content inline. |
-| `read_message` | `mail:read` | Read full message by UID: decoded text body (HTML-only mails converted to text), attachment list, reply-to/references. Supports `uids` to batch-read up to 10 messages. Does not mark messages as read. |
+| `read_message` | `mail:read` | Read full message by UID: decoded text body (HTML-only mails converted to text), attachment list, reply-to/references. `includeHtml` adds the original HTML body, `includeHeaders` adds all raw header lines. Supports `uids` to batch-read up to 10 messages. Does not mark messages as read. |
 | `read_attachment` | `mail:read` | Read an attachment by `index` (from `read_message`) or `filename`: PDFs as extracted text, text formats (txt/csv/json/xml/html/ics) decoded, images as image content, other files as base64 resource (max 5 MB). Does not mark messages as read. |
 | `search_messages` | `mail:search` | Search by sender, date, subject, body. Supports `includeBody` to fetch message content inline. |
 | `move_message` | `mail:modify` | Move message between folders |
-| `flag_message` | `mail:modify` | Set read/unread, star, delete flags |
+| `flag_message` | `mail:modify` | Set or remove flags — read/unread, star, delete, answered (boolean `false` removes), plus arbitrary keywords via `addFlags`/`removeFlags` |
 | `send_mail` | `mail:send` | Send email via SMTP (CC/BCC, threading via `inReplyTo`); a copy is stored in the Sent folder |
 
 All mail tools take an optional `account` parameter (label, email address or id). It is only required when the
@@ -190,6 +190,12 @@ npm start       # run compiled output
 - **SMTP** — with TLS enabled, STARTTLS is required (no silent downgrade to plain text)
 
 ## Changelog
+
+### 1.4.2
+- `read_message`: new `includeHtml` option returns the original HTML body, and `includeHeaders`
+  returns all raw header lines (From, To, Received, DKIM, etc.).
+- `flag_message`: added `answered` flag and generic `addFlags`/`removeFlags` for arbitrary
+  custom keywords/labels; clarified that a boolean `false` removes a flag (e.g. `flagged=false` unstars).
 
 ### 1.4.1
 - Clearer error when a multi-account connection calls a tool without `account`: points out that the client may be

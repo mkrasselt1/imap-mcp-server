@@ -75,12 +75,14 @@ export function createMcpServer(getCtx: () => TokenContext): McpServer {
 
   server.tool(
     "read_message",
-    "Read full email message(s) by UID: headers, decoded text body and attachment list. Use 'uids' to read up to 10 messages in one call. Reading does not mark messages as read.",
+    "Read full email message(s) by UID: envelope, decoded text body and attachment list. Use 'uids' to read up to 10 messages in one call. Set includeHtml=true to also get the original HTML body, includeHeaders=true to get all raw header lines. Reading does not mark messages as read.",
     {
       account,
       folder: folder.optional().default("INBOX").describe("Mailbox folder path"),
       uid: uid.optional().describe("Message UID (for a single message)"),
       uids: z.array(uid).max(10).optional().describe("Multiple message UIDs to read at once (max 10)"),
+      includeHtml: z.boolean().optional().default(false).describe("Include the original HTML body (if the mail has one)"),
+      includeHeaders: z.boolean().optional().default(false).describe("Include all raw header lines (From, To, Received, DKIM, etc.)"),
     },
     tool(getCtx, readMessage),
   );
@@ -133,14 +135,17 @@ export function createMcpServer(getCtx: () => TokenContext): McpServer {
 
   server.tool(
     "flag_message",
-    "Set or remove flags on an email (read/unread, star, delete)",
+    "Set or remove flags on an email. Each boolean adds the flag when true and removes it when false (e.g. seen=false marks unread, flagged=false unstars). Use addFlags/removeFlags for arbitrary custom keywords/labels.",
     {
       account,
       folder: folder.optional().default("INBOX").describe("Mailbox folder path"),
       uid: uid.describe("Message UID"),
-      seen: z.boolean().optional().describe("Mark as read/unread"),
-      flagged: z.boolean().optional().describe("Star/flag the message"),
-      deleted: z.boolean().optional().describe("Mark as deleted"),
+      seen: z.boolean().optional().describe("Mark as read (true) / unread (false)"),
+      flagged: z.boolean().optional().describe("Star (true) / unstar (false)"),
+      deleted: z.boolean().optional().describe("Mark deleted (true) / undelete (false)"),
+      answered: z.boolean().optional().describe("Mark answered (true) / not answered (false)"),
+      addFlags: z.array(shortText).max(20).optional().describe("Custom flags/keywords to add (e.g. \"$Label1\", \"Important\")"),
+      removeFlags: z.array(shortText).max(20).optional().describe("Custom flags/keywords to remove"),
     },
     tool(getCtx, flagMessage),
   );

@@ -3,24 +3,20 @@ import { checkPermission } from "../permissions.js";
 import { resolveAccount } from "../accounts.js";
 import type { TokenContext } from "../../types.js";
 
-export const flagMessageDef = {
-  name: "flag_message" as const,
-  description: "Set or remove flags on an email message (seen, flagged, deleted)",
-  inputSchema: {
-    type: "object" as const,
-    properties: {
-      folder: { type: "string" as const, description: "Mailbox folder path", default: "INBOX" },
-      uid: { type: "number" as const, description: "Message UID" },
-      seen: { type: "boolean" as const, description: "Mark as read (true) or unread (false)" },
-      flagged: { type: "boolean" as const, description: "Star/flag the message" },
-      deleted: { type: "boolean" as const, description: "Mark as deleted" },
-    },
-    required: ["uid" as const],
-  },
-};
+/** Normalize a custom flag/keyword: trim, cap length, reject control chars and IMAP-reserved characters. */
+function normalizeFlag(raw: string): string {
+  const f = raw.trim();
+  if (!f) throw new Error("Empty flag");
+  if (f.length > 64) throw new Error(`Flag too long: ${f.slice(0, 20)}...`);
+  // Keywords must not contain whitespace, (){%*"\] or control chars (RFC 3501 atom/flag syntax).
+  if (/[\s(){%*"\\\]\x00-\x1f]/.test(f)) throw new Error(`Invalid characters in flag: ${f}`);
+  return f;
+}
 
-export async function flagMessage(ctx: TokenContext, args: { account?: string;
-  folder?: string; uid: number; seen?: boolean; flagged?: boolean; deleted?: boolean;
+export async function flagMessage(ctx: TokenContext, args: {
+  account?: string; folder?: string; uid: number;
+  seen?: boolean; flagged?: boolean; deleted?: boolean; answered?: boolean;
+  addFlags?: string[]; removeFlags?: string[];
 }) {
   checkPermission(ctx.scopes, "mail:modify");
   const client = await getImapClient(resolveAccount(ctx, args.account).id);
@@ -37,6 +33,16 @@ export async function flagMessage(ctx: TokenContext, args: { account?: string;
     if (args.flagged === false) removeFlags.push("\\Flagged");
     if (args.deleted === true) addFlags.push("\\Deleted");
     if (args.deleted === false) removeFlags.push("\\Deleted");
+    if (args.answered === true) addFlags.push("\\Answered");
+    if (args.answered === false) removeFlags.push("\\Answered");
+
+    // Arbitrary custom flags/keywords (e.g. "$Label1", "Important")
+    for (const f of args.addFlags || []) addFlags.push(normalizeFlag(f));
+    for (const f of args.removeFlags || []) removeFlags.push(normalizeFlag(f));
+
+    if (addFlags.length === 0 && removeFlags.length === 0) {
+      throw new Error("No flags to change. Set seen/flagged/deleted/answered, or addFlags/removeFlags.");
+    }
 
     if (addFlags.length > 0) {
       await client.messageFlagsAdd(String(args.uid), addFlags, { uid: true });
