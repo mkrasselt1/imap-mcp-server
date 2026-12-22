@@ -4,6 +4,9 @@ import {
   verifyUser, getUserById, createUser, changePassword, validateNewUser,
   listUsers, deleteUser, setAdmin, countAdmins,
 } from "../auth/users.js";
+import {
+  createInvite, listInvites, revokeInvite, createUserWithInvite, INVITE_DAYS,
+} from "../auth/invites.js";
 import { destroyUserSessions } from "../auth/sessionStore.js";
 import {
   getAccountsByUser, getAccount, getAccountPassword, createAccount, deleteAccount,
@@ -75,7 +78,7 @@ router.get("/login", (req, res) => {
         <input type="password" name="password" required autocomplete="current-password">
         <button type="submit">Login</button>
       </form>
-      ${config.allowSignup ? `<p style="margin-top:12px" class="small">No account? <a href="/signup">Create one</a></p>` : ""}
+      <p style="margin-top:12px" class="small">${config.allowSignup ? "No account?" : "Have an invite code?"} <a href="/signup">Create account</a></p>
     </div>
   `));
 });
@@ -93,20 +96,18 @@ router.post("/login", loginLimiterIp, loginLimiterUser, verifyCsrf, (req, res, n
   });
 });
 
-// -- Signup (only if ALLOW_SIGNUP is set) --
-function signupEnabled(_req: Request, res: Response, next: NextFunction) {
-  if (!config.allowSignup) return res.status(404).send("Sign-up is disabled on this server.");
-  next();
-}
-
-router.get("/signup", signupEnabled, (req, res) => {
+// -- Signup (open if ALLOW_SIGNUP is set, otherwise with an invite code) --
+router.get("/signup", (req, res) => {
   const error = req.query.error as string | undefined;
+  const code = str(req.query.code, 64);
   res.send(layout("Create Account", `
     <div class="card">
       <h2>Create Account</h2>
       ${error ? `<div class="error">${escapeHtml(error)}</div>` : ""}
       <form method="POST" action="/signup">
         ${csrfField(req)}
+        ${config.allowSignup ? "" : `<label>Invite Code</label>
+        <input type="text" name="invite" required maxlength="64" autocomplete="off" value="${escapeHtml(code)}">`}
         <label>Username</label>
         <input type="text" name="username" required autofocus autocomplete="username" minlength="3" maxlength="64">
         <label>Password</label>
@@ -117,20 +118,25 @@ router.get("/signup", signupEnabled, (req, res) => {
   `));
 });
 
-router.post("/signup", signupEnabled, signupLimiter, verifyCsrf, (req, res, next) => {
+router.post("/signup", signupLimiter, verifyCsrf, (req, res, next) => {
   const { username, password } = req.body;
+  const invite = str(req.body.invite, 64);
+  const back = (msg: string) => res.redirect(
+    "/signup?error=" + encodeURIComponent(msg) + (invite ? "&code=" + encodeURIComponent(invite) : ""),
+  );
   const invalid = validateNewUser(username, password);
-  if (invalid) return res.redirect("/signup?error=" + encodeURIComponent(invalid));
+  if (invalid) return back(invalid);
 
   let user;
   try {
-    user = createUser(username, password);
+    user = config.allowSignup
+      ? createUser(username, password)
+      : createUserWithInvite(invite, username, password);
   } catch (e: any) {
-    if (e.message?.includes("UNIQUE")) {
-      return res.redirect("/signup?error=Username+already+taken");
-    }
+    if (e.message?.includes("UNIQUE")) return back("Username already taken");
     return next(e);
   }
+  if (!user) return back("Invite code is invalid or expired");
   loginAs(req, user.id, (err) => (err ? next(err) : res.redirect("/dashboard")));
 });
 
@@ -468,6 +474,19 @@ router.get("/admin/users", requireAdmin, (req, res) => {
   const error = req.query.error as string | undefined;
   const success = req.query.success as string | undefined;
   const users = listUsers();
+  const flash = req.session.flash ?? "";
+  delete req.session.flash;
+  const inviteRows = listInvites().map((i) => `
+    <tr>
+      <td class="small">${escapeHtml(i.created_at)}</td>
+      <td class="small">${escapeHtml(i.expires_at)}</td>
+      <td>
+        <form method="POST" action="/admin/invites/revoke">
+          ${csrf}<input type="hidden" name="code_hash" value="${escapeHtml(i.code_hash)}">
+          <button class="btn-danger" style="margin:0;padding:4px 10px;font-size:12px;">Revoke</button>
+        </form>
+      </td>
+    </tr>`).join("");
 
   const rows = users.map((u) => {
     const isMe = u.id === me.id;
@@ -495,11 +514,22 @@ router.get("/admin/users", requireAdmin, (req, res) => {
       <h2>Users</h2>
       ${error ? `<div class="error">${escapeHtml(error)}</div>` : ""}
       ${success ? `<div class="success">${escapeHtml(success)}</div>` : ""}
-      <p class="small" style="margin-bottom:12px;">Self-registration is <strong>${config.allowSignup ? "enabled" : "disabled"}</strong> (env <code>ALLOW_SIGNUP</code>). Deleting a user removes their email accounts and agent connections.</p>
+      <p class="small" style="margin-bottom:12px;">Open self-registration is <strong>${config.allowSignup ? "enabled" : "disabled"}</strong> (env <code>ALLOW_SIGNUP</code>). Deleting a user removes their email accounts and agent connections.</p>
       <table>
         <tr><th>Username</th><th>Role</th><th>Email accts</th><th>Created</th><th></th></tr>
         ${rows}
       </table>
+    </div>
+
+    <div class="card">
+      <h2>Invite Codes</h2>
+      ${flash}
+      <p class="small">Each code creates one regular account and expires after ${INVITE_DAYS} days.</p>
+      ${inviteRows ? `<table><tr><th>Created</th><th>Expires</th><th></th></tr>${inviteRows}</table>` : ""}
+      <form method="POST" action="/admin/invites">
+        ${csrf}
+        <button type="submit">Create Invite Code</button>
+      </form>
     </div>
 
     <div class="card">
@@ -527,6 +557,18 @@ router.get("/admin/users", requireAdmin, (req, res) => {
       </form>
     </div>
   `, me.username, csrf, true));
+});
+
+router.post("/admin/invites", requireAdmin, verifyCsrf, (req, res) => {
+  const code = createInvite();
+  const link = `${config.baseUrl}/signup?code=${code}`;
+  req.session.flash = `<div class="success" style="word-break:break-all;">Invite code (shown only once): <strong>${escapeHtml(code)}</strong><br>${escapeHtml(link)}</div>`;
+  res.redirect("/admin/users");
+});
+
+router.post("/admin/invites/revoke", requireAdmin, verifyCsrf, (req, res) => {
+  revokeInvite(str(req.body.code_hash, 64));
+  res.redirect("/admin/users");
 });
 
 router.post("/admin/users", requireAdmin, verifyCsrf, (req, res, next) => {

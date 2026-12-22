@@ -56,7 +56,7 @@ docker compose up -d
 | `PORT` | No | Listen port (default: `3000`) |
 | `ENCRYPTION_KEY` | Yes | 64-char hex string for AES-256-GCM encryption. Generate with `openssl rand -hex 32` |
 | `SESSION_SECRET` | Yes | Random string for session cookies. Generate with `openssl rand -hex 32` |
-| `ALLOW_SIGNUP` | No | `true` lets anyone who can reach the server create an account. Default: off — admins can always create users under **Manage Users** |
+| `ALLOW_SIGNUP` | No | `true` lets anyone who can reach the server create an account. Default: off — sign-up then requires an invite code, and admins can always create users under **Manage Users** |
 | `TRUST_PROXY` | No | Number of reverse proxies in front (default: `1` if `BASE_URL` is https, else `0`) |
 | `CORS_ORIGIN` | No | Comma-separated allowed origins for the API endpoints (default: any origin, never with cookies) |
 
@@ -72,7 +72,7 @@ Deploy behind a reverse proxy (nginx, Caddy, Traefik) with TLS. Claude.ai requir
 
 1. Log in as `admin` — the initial password is printed once in the container log on first start
    (`docker logs imap-bridge`). Change it right away via **Change Password**.
-   Self-service sign-up at `/signup` is disabled unless `ALLOW_SIGNUP=true` is set.
+   Sign-up at `/signup` requires an invite code unless `ALLOW_SIGNUP=true` is set.
 2. Go to the Dashboard and click **Add Email Account**
 3. Enter your IMAP server details and credentials (use an App Password for Gmail/Outlook)
 4. Optionally add SMTP settings for sending
@@ -83,7 +83,8 @@ Deploy behind a reverse proxy (nginx, Caddy, Traefik) with TLS. Claude.ai requir
 ### User management
 
 The initial `admin` user is an administrator. Admins see **Manage Users** on the dashboard: create and delete
-users, reset passwords (logs the user out everywhere), grant or revoke admin rights. Users created via
+users, reset passwords (logs the user out everywhere), grant or revoke admin rights, and create invite codes
+(single use, valid for 7 days). Users created via
 `/signup` are regular users. On upgrade, the existing `admin` user (or else the oldest user) becomes admin.
 
 ### 3. Connect from Claude.ai
@@ -190,6 +191,9 @@ npm start       # run compiled output
 - **SMTP** — with TLS enabled, STARTTLS is required (no silent downgrade to plain text)
 
 ## Changelog
+
+### 1.5.0
+- Registration with invite codes: admins create single-use codes under **Manage Users**; `/signup` accepts them.
 
 ### 1.4.2
 - `read_message`: new `includeHtml` option returns the original HTML body, and `includeHeaders`

@@ -104,6 +104,16 @@ const MIGRATIONS: ((db: Database.Database) => void)[] = [
     db.exec("ALTER TABLE oauth_codes ADD COLUMN account_ids TEXT");
     db.exec("ALTER TABLE oauth_tokens ADD COLUMN account_ids TEXT");
   },
+  // 3: single-use invite codes for sign-up (stored as SHA-256 hashes)
+  (db) => {
+    db.exec(`
+      CREATE TABLE invite_codes (
+        code_hash TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL
+      );
+    `);
+  },
 ];
 
 export function getDb(): Database.Database {
@@ -142,6 +152,7 @@ export function cleanupDb(): void {
        OR (refresh_token_expires_at IS NULL AND access_token_expires_at < ?)
        OR (revoked = 1 AND access_token_expires_at < ?)
   `).run(now, now, new Date(Date.now() - 24 * 3600 * 1000).toISOString());
+  db.prepare("DELETE FROM invite_codes WHERE expires_at < ?").run(now);
   db.prepare("DELETE FROM sessions WHERE expires_at < ?").run(Date.now());
   // Dynamic client registrations that never received a token within 7 days (registration spam)
   db.prepare(`
